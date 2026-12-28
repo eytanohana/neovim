@@ -5,6 +5,7 @@ local plugins = {
   require 'plugins.lsp',
   require 'plugins.formatting',
   require 'plugins.treesitter',
+  require 'plugins.treesitter_context',
   require 'plugins.venv',
   require 'plugins.debug',
   require 'plugins.test',

@@ -10,6 +10,9 @@ return {
     },
   },
   config = function()
+    -- Jenkinsfile variants are Groovy (plain `Jenkinsfile` is already detected)
+    vim.filetype.add { filename = { JenkinsK8sfile = 'groovy' } }
+
     local parsers = {
       'bash',
       'c',
@@ -19,6 +22,7 @@ return {
       'gosum',
       'gowork',
       'gotmpl',
+      'groovy', -- Jenkinsfiles
       'html',
       'json',
       'lua',

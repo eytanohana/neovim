@@ -134,6 +134,48 @@ return {
     local debugpy_python = vim.fn.executable(mason_debugpy) == 1 and mason_debugpy or legacy_debugpy
     require('dap-python').setup(debugpy_python)
     require('dap-python').test_runner = 'pytest'
+
+    -- uv-based launch options. They show up in the <leader>dc picker next to the defaults.
+    -- The debuggee only needs the interpreter; debugpy is injected from the Mason venv.
+    local function uv_python(args)
+      local out = vim.fn.systemlist(vim.list_extend({ 'uv' }, args))
+      if vim.v.shell_error ~= 0 then
+        vim.notify('uv failed:\n' .. table.concat(out, '\n'), vim.log.levels.ERROR)
+        return nil
+      end
+      return out[#out]
+    end
+
+    table.insert(dap.configurations.python, {
+      type = 'python',
+      request = 'launch',
+      name = 'Launch file (uv: project env)',
+      program = '${file}',
+      -- .venv in the project if there is one, otherwise a uv-managed/system python.
+      pythonPath = function()
+        return uv_python { 'python', 'find' }
+      end,
+    })
+
+    table.insert(dap.configurations.python, {
+      type = 'python',
+      request = 'launch',
+      name = 'Launch file (uv: temporary env)',
+      program = '${file}',
+      -- Prompts for packages (space separated, may be empty) and asks uv for the
+      -- interpreter of an ephemeral `uv run --with ...` env. uv caches these envs, so
+      -- repeat runs with the same packages are instant. --no-project ignores any
+      -- pyproject.toml in the cwd.
+      pythonPath = function()
+        local pkgs = vim.fn.input 'uv packages (space separated, empty for none): '
+        local args = { 'run', '--no-project', '--quiet' }
+        for _, pkg in ipairs(vim.split(pkgs, '%s+', { trimempty = true })) do
+          vim.list_extend(args, { '--with', pkg })
+        end
+        vim.list_extend(args, { 'python', '-c', 'import sys; print(sys.executable)' })
+        return uv_python(args)
+      end,
+    })
     require('dap-go').setup {
       delve = { detached = vim.fn.has 'win32' == 0 },
     }
