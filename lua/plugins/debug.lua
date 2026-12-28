@@ -176,6 +176,62 @@ return {
         return uv_python(args)
       end,
     })
+
+    -- Conda launch option. Lists base and every env under the conda install and asks which
+    -- interpreter to run the file with. Set CONDA_ROOT if conda lives somewhere else.
+    local function conda_envs()
+      local root = vim.env.CONDA_ROOT or '/opt/miniconda3'
+      local envs = { { name = 'base', python = root .. '/bin/python' } }
+      for _, dir in ipairs(vim.fn.glob(root .. '/envs/*', false, true)) do
+        table.insert(envs, { name = vim.fn.fnamemodify(dir, ':t'), python = dir .. '/bin/python' })
+      end
+      return vim.tbl_filter(function(env)
+        return vim.fn.executable(env.python) == 1
+      end, envs)
+    end
+
+    -- inputlist is synchronous, which pythonPath needs; vim.ui.select is callback-based.
+    local function pick_conda_python()
+      local envs = conda_envs()
+      if #envs == 0 then
+        vim.notify('No conda envs found', vim.log.levels.ERROR)
+        return nil
+      end
+      local choices = { 'Conda env:' }
+      for i, env in ipairs(envs) do
+        table.insert(choices, string.format('%d. %s', i, env.name))
+      end
+      local choice = vim.fn.inputlist(choices) -- 0 when cancelled, so envs[0] is nil
+      local env = envs[choice]
+      return env and env.python or nil
+    end
+
+    -- Git toplevel of the current file, which for a linked worktree is the worktree itself.
+    local function file_repo_root()
+      local out = vim.fn.systemlist { 'git', '-C', vim.fn.expand '%:p:h', 'rev-parse', '--show-toplevel' }
+      return vim.v.shell_error == 0 and out[1] or nil
+    end
+
+    table.insert(dap.configurations.python, {
+      type = 'python',
+      request = 'launch',
+      name = 'Launch file (conda: pick env)',
+      program = '${file}',
+      cwd = function()
+        return file_repo_root() or vim.fn.getcwd()
+      end,
+      -- An env can have one checkout hardwired onto sys.path (a .pth file). PYTHONPATH comes
+      -- before it, so imports resolve to the checkout or worktree that holds the file.
+      env = function()
+        local root = file_repo_root()
+        if not root then
+          return {}
+        end
+        local inherited = vim.env.PYTHONPATH
+        return { PYTHONPATH = inherited and (root .. ':' .. inherited) or root }
+      end,
+      pythonPath = pick_conda_python,
+    })
     require('dap-go').setup {
       delve = { detached = vim.fn.has 'win32' == 0 },
     }
