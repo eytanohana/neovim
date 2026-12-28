@@ -190,20 +190,25 @@ return {
       end, envs)
     end
 
-    -- inputlist is synchronous, which pythonPath needs; vim.ui.select is callback-based.
+    -- Popup picker (telescope, through ui-select). nvim-dap accepts a suspended coroutine as a
+    -- config value and waits for it to resume `dap_co` with the result.
     local function pick_conda_python()
-      local envs = conda_envs()
-      if #envs == 0 then
-        vim.notify('No conda envs found', vim.log.levels.ERROR)
-        return nil
-      end
-      local choices = { 'Conda env:' }
-      for i, env in ipairs(envs) do
-        table.insert(choices, string.format('%d. %s', i, env.name))
-      end
-      local choice = vim.fn.inputlist(choices) -- 0 when cancelled, so envs[0] is nil
-      local env = envs[choice]
-      return env and env.python or nil
+      return coroutine.create(function(dap_co)
+        local envs = conda_envs()
+        if #envs == 0 then
+          vim.notify('No conda envs found', vim.log.levels.ERROR)
+          coroutine.resume(dap_co, dap.ABORT)
+          return
+        end
+        vim.ui.select(envs, {
+          prompt = 'Conda env',
+          format_item = function(env)
+            return env.name
+          end,
+        }, function(env)
+          coroutine.resume(dap_co, env and env.python or dap.ABORT)
+        end)
+      end)
     end
 
     -- Git toplevel of the current file, which for a linked worktree is the worktree itself.
